@@ -27,6 +27,7 @@ class TestBitOps(MockProgramTestCase):
 
     def test_for_each_set_bit(self):
         bitmap = Object(self.prog, "unsigned long [2]", self.BITMAP)
+        self.assertEqual(list(for_each_set_bit(bitmap)), self.SET_BITS)
         self.assertEqual(list(for_each_set_bit(bitmap, 128)), self.SET_BITS)
         self.assertEqual(
             list(for_each_set_bit(bitmap, 101)),
@@ -35,6 +36,7 @@ class TestBitOps(MockProgramTestCase):
 
     def test_for_each_clear_bit(self):
         bitmap = Object(self.prog, "unsigned long [2]", self.BITMAP)
+        self.assertEqual(list(for_each_clear_bit(bitmap)), self.CLEAR_BITS)
         self.assertEqual(list(for_each_clear_bit(bitmap, 128)), self.CLEAR_BITS)
         self.assertEqual(
             list(for_each_clear_bit(bitmap, 100)),
@@ -50,7 +52,15 @@ class TestBitOps(MockProgramTestCase):
 
     def test_bitmap_weight(self):
         bitmap = Object(self.prog, "unsigned long [2]", self.BITMAP)
+        self.assertEqual(bitmap_weight(bitmap), len(self.SET_BITS))
         self.assertEqual(bitmap_weight(bitmap, 128), len(self.SET_BITS))
         self.assertEqual(
             bitmap_weight(bitmap, 101), sum(1 for bit in self.SET_BITS if bit < 101)
         )
+
+    def test_no_size(self):
+        for type in ("unsigned long *", "unsigned long []"):
+            bitmap = Object(self.prog, type, address=0xFFFF0000)
+            self.assertRaises(ValueError, list, for_each_set_bit(bitmap))
+            self.assertRaises(ValueError, list, for_each_clear_bit(bitmap))
+            self.assertRaises(ValueError, bitmap_weight, bitmap)

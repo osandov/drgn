@@ -16,10 +16,11 @@ bitmaps:
 * :func:`~drgn.helpers.linux.bitops.test_bit()`
 """
 
-import operator
 import sys
+from typing import Optional
 
 from drgn import IntegerLike, Object, sizeof
+from drgn.helpers.linux.bitops import _bitmap_size
 
 __all__ = ("bitmap_weight",)
 
@@ -33,14 +34,15 @@ else:
         return bin(n).count("1")
 
 
-def bitmap_weight(bitmap: Object, size: IntegerLike) -> int:
+def bitmap_weight(bitmap: Object, size: Optional[IntegerLike] = None) -> int:
     """
     Return the number of set (one) bits in a bitmap
 
     :param bitmap: ``unsigned long *`` or ``unsigned long []``
-    :param size: Size of *bitmap* in bits.
+    :param size: Size of *bitmap* in bits. If *bitmap* is an array with a known
+        length, this defaults to the size of the array in bits.
     """
-    size = operator.index(size)
+    size = _bitmap_size(bitmap, size)
     word_bits = 8 * sizeof(bitmap.type_.unaliased().type)
 
     weight = 0
