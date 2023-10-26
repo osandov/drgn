@@ -1239,7 +1239,7 @@ def set_bit(nr: IntegerLike, bitmap: Object) -> None:
         cause a crash when the data is used.
 
     :param nr: Bit number.
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     """
     _set_or_clear_bit(nr, bitmap, True)
 
@@ -1252,7 +1252,7 @@ def clear_bit(nr: IntegerLike, bitmap: Object) -> None:
         The warnings about :func:`set_bit()` also apply to ``clear_bit()``.
 
     :param nr: Bit number.
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     """
     _set_or_clear_bit(nr, bitmap, False)
 
