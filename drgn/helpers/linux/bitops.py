@@ -25,7 +25,7 @@ def for_each_set_bit(bitmap: Object, size: IntegerLike) -> Iterator[int]:
     """
     Iterate over all set (one) bits in a bitmap.
 
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
@@ -41,7 +41,7 @@ def for_each_clear_bit(bitmap: Object, size: IntegerLike) -> Iterator[int]:
     """
     Iterate over all clear (zero) bits in a bitmap.
 
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
@@ -58,7 +58,7 @@ def test_bit(nr: IntegerLike, bitmap: Object) -> bool:
     Return whether a bit in a bitmap is set.
 
     :param nr: Bit number.
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     """
     nr = operator.index(nr)
     word_bits = 8 * sizeof(bitmap.type_.type)

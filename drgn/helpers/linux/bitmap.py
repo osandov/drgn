@@ -37,7 +37,7 @@ def bitmap_weight(bitmap: Object, size: IntegerLike) -> int:
     """
     Return the number of set (one) bits in a bitmap
 
-    :param bitmap: ``unsigned long *``
+    :param bitmap: ``unsigned long *`` or ``unsigned long []``
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
