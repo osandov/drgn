@@ -2418,6 +2418,24 @@ class Language:
     CPP: ClassVar[Language]
     """The C++ programming language."""
 
+    RUST: ClassVar[Language]
+    """
+    The Rust programming language.
+
+    Operators and literals follow C's rules, which differ from Rust's:
+
+    * ``u8``, ``i8``, ``u16``, ``i16``, and ``bool`` are promoted to ``int``
+      first, so ``~`` on a ``u8`` returns a negative ``int``, and ``u8``
+      arithmetic doesn't wrap at 256.
+    * Operands of different types are converted to a common type instead of
+      being rejected; for example, comparing an ``i32`` with a ``u32`` converts
+      both to ``unsigned int``, so -1 is not less than 0.
+    * Overflow wraps instead of panicking, and shifting by the width of the
+      type or more returns 0.
+    * Results can have C type names like ``int`` and ``unsigned int``, and
+      integer literals are ``int``.
+    """
+
 class Object:
     """
     An ``Object`` represents a symbol or value in a program. An object may
