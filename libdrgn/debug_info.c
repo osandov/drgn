@@ -60,8 +60,7 @@ DEFINE_HASH_MAP_FUNCTIONS(drgn_module_section_address_map,
 // This is currently always DRGN_SUPPLEMENTARY_FILE_GNU_DEBUGALTLINK.
 struct drgn_module_wanted_supplementary_file {
 	struct drgn_elf_file *file;
-	// supplementary_path and checksum are owned by file.
-	const char *supplementary_path;
+	// checksum points into data.
 	const void *checksum;
 	size_t checksum_len;
 	// checksum_str is a separate allocation.
@@ -69,6 +68,8 @@ struct drgn_module_wanted_supplementary_file {
 	// Used to detect when the wanted supplementary file has changed in
 	// order to avoid redundant attempts.
 	uint64_t generation;
+	// Copy of section data from file.
+	char data[];
 };
 
 #if WITH_DEBUGINFOD
@@ -1079,7 +1080,7 @@ drgn_module_wanted_supplementary_debug_file(struct drgn_module *module,
 	if (debug_file_path_ret)
 		*debug_file_path_ret = wanted ? wanted->file->path : NULL;
 	if (supplementary_path_ret)
-		*supplementary_path_ret = wanted ? wanted->supplementary_path : NULL;
+		*supplementary_path_ret = wanted ? wanted->data : NULL;
 	if (checksum_ret)
 		*checksum_ret = wanted ? wanted->checksum : NULL;
 	if (checksum_len_ret)
@@ -1220,17 +1221,18 @@ drgn_module_set_wanted_gnu_debugaltlink(struct drgn_module *module,
 		       file->path, debugaltlink, build_id_str);
 
 	struct drgn_module_wanted_supplementary_file *wanted =
-		malloc(sizeof(*wanted));
+		malloc_flexible_array(struct drgn_module_wanted_supplementary_file,
+				      data, data->d_size);
 	if (!wanted)
 		return &drgn_enomem;
 	*wanted = (struct drgn_module_wanted_supplementary_file){
 		.file = file,
-		.supplementary_path = debugaltlink,
-		.checksum = build_id,
+		.checksum = wanted->data + (nul + 1 - debugaltlink),
 		.checksum_len = build_id_len,
 		.checksum_str = no_cleanup_ptr(build_id_str),
 		.generation = ++prog->dbinfo.supplementary_file_generation,
 	};
+	memcpy(wanted->data, data->d_buf, data->d_size);
 	drgn_module_clear_wanted_supplementary_debug_file(module);
 	module->wanted_supplementary_debug_file = wanted;
 	module->debug_file_status = DRGN_MODULE_FILE_WANT_SUPPLEMENTARY;
