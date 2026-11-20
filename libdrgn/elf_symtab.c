@@ -205,8 +205,8 @@ set_elf_symtab(struct drgn_elf_symbol_table *symtab, struct drgn_elf_file *file,
 
 	struct drgn_error *err;
 	Elf_Data *data, *strtab_data;
-	if ((err = drgn_elf_file_read_section(file, symtab_scn, false, &data))
-	    || (err = drgn_elf_file_read_section(file, strtab_scn, false,
+	if ((err = drgn_elf_file_read_section(file, symtab_scn, true, &data))
+	    || (err = drgn_elf_file_read_section(file, strtab_scn, true,
 						 &strtab_data)))
 		return err;
 
@@ -218,7 +218,7 @@ set_elf_symtab(struct drgn_elf_symbol_table *symtab, struct drgn_elf_file *file,
 		Elf_Scn *shndx_scn = elf_getscn(file->elf, shndx_idx);
 		if (!shndx_scn)
 			return drgn_error_libelf();
-		err = drgn_elf_file_read_section(file, shndx_scn, false,
+		err = drgn_elf_file_read_section(file, shndx_scn, true,
 						 &shndx_data);
 		if (err)
 			return err;
