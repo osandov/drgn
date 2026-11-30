@@ -5,6 +5,9 @@ on:
     - cron: '16 6 * * MON'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}
+
 jobs:
   build:
     strategy:
