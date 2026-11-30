@@ -47,8 +47,16 @@ class _Patch(NamedTuple):
 
 _PATCHES = (
     _Patch(
-        name="libbpf-Accept-zero-filled-BTF-header-extensions-with.patch",
-        versions=((KernelVersion("5.10"), KernelVersion("7.1")),),
+        name="libbpf-fix-cross-endian-build-with-newer-libbpf.patch",
+        versions=(
+            (KernelVersion("6.19"), KernelVersion("7.1")),
+            (KernelVersion("6.13"), KernelVersion("6.18.65")),
+            (KernelVersion("6.7"), KernelVersion("6.12.119")),
+            (KernelVersion("6.2"), KernelVersion("6.6.163")),
+            (KernelVersion("5.16"), KernelVersion("6.1.193")),
+            (KernelVersion("5.11"), KernelVersion("5.15.226")),
+            (KernelVersion("5.10"), KernelVersion("5.10.275")),
+        ),
     ),
     _Patch(
         name="proc-kcore-allow-enabling-CONFIG_PROC_KCORE-on-ARM.patch",

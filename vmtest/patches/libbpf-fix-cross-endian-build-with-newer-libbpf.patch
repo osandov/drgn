@@ -1,0 +1,51 @@
+From 81edd93c32335176ff83aea79f1ccf5d93cecd56 Mon Sep 17 00:00:00 2001
+From: Dominique Martinet <asmadeus@codewreck.org>
+Date: Tue, 17 Nov 2026 08:33:01 +0900
+Subject: [PATCH] libbpf: fix cross-endian build with newer libbpf
+
+commit 087f3964f4b3 ("libbpf: Support layout section handling in BTF")
+added extra data to the BTF header.
+
+This extra data is ignored in the native case, but when building with
+different endianness the bswap code in old libbpf would check for strict
+size equality, leading to build failures such as this when BTF data is
+generated with a newer version of libbpf (through pahole)
+    BTFIDS  vmlinux.unstripped
+  libbpf: Can't load BTF with non-native endianness due to unsupported header length 32
+  FAILED: load BTF from vmlinux.unstripped: Operation not supported
+  make[2]: *** [../scripts/Makefile.vmlinux:72: vmlinux.unstripped] Error 255
+
+Newer libbpf versions also properly ignore trailing data in the bswap
+case, but the patch is too intrusive to backport, so take the header
+length comparison fix from it instead.
+
+Link: https://github.com/NixOS/nixpkgs/pull/570639
+Fixes: 3289959b97ca ("libbpf: Support BTF loading and raw data output in both endianness")
+Acked-by: Alan Maguire <almagui@kernel.org>
+Signed-off-by: Dominique Martinet <asmadeus@codewreck.org>
+Signed-off-by: Sasha Levin <sashal@kernel.org>
+---
+ tools/lib/bpf/btf.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tools/lib/bpf/btf.c b/tools/lib/bpf/btf.c
+index 7f3b23aeaaba7..4b0e99f6f5ce9 100644
+--- a/tools/lib/bpf/btf.c
++++ b/tools/lib/bpf/btf.c
+@@ -229,14 +229,14 @@ static int btf_parse_hdr(struct btf *btf)
+ 	struct btf_header *hdr = btf->hdr;
+ 	__u32 meta_left;
+ 
+-	if (btf->raw_size < sizeof(struct btf_header)) {
++	if (btf->raw_size < offsetofend(struct btf_header, str_len)) {
+ 		pr_debug("BTF header not found\n");
+ 		return -EINVAL;
+ 	}
+ 
+ 	if (hdr->magic == bswap_16(BTF_MAGIC)) {
+ 		btf->swapped_endian = true;
+-		if (bswap_32(hdr->hdr_len) != sizeof(struct btf_header)) {
++		if (bswap_32(hdr->hdr_len) < offsetofend(struct btf_header, str_len)) {
+ 			pr_warn("Can't load BTF with non-native endianness due to unsupported header length %u\n",
+ 				bswap_32(hdr->hdr_len));
+ 			return -ENOTSUP;
