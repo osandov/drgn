@@ -136,7 +136,7 @@ def _retry_download(f: _RetryFuncT) -> _RetryFuncT:
                 ssl.SSLError,
                 urllib.error.URLError,
             ) as e:
-                if isinstance(e, urllib.error.HTTPError) and not (500 <= e.code < 600):
+                if isinstance(e, urllib.error.HTTPError) and e.code < 500:
                     raise
                 if attempts_remaining == 0:
                     raise
