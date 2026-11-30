@@ -138,7 +138,16 @@ async def build_kernels(
             "git", "-C", str(kernel_dir), "checkout", "--force", "--quiet", rev
         )
         await check_call("git", "-C", str(kernel_dir), "clean", "-dqf")
-        await apply_patches(kernel_dir)
+        try:
+            await apply_patches(kernel_dir)
+        except Exception:
+            if not keep_going:
+                raise
+            logger.exception("applying patches for %s failed", rev)
+            for arch, flavors in arches:
+                for flavor in flavors:
+                    failed_builds.append(f"{rev} {arch.name} {flavor.name}")
+            continue
         for arch, flavors in arches:
             env = {**os.environ, **compilers[arch.name].env()}
             for flavor in flavors:
