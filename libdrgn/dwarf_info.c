@@ -3103,30 +3103,12 @@ struct drgn_error *drgn_module_find_dwarf_scopes(struct drgn_module *module,
 struct drgn_error *drgn_find_die_ancestors(Dwarf_Die *die, Dwarf_Die **dies_ret,
 					   size_t *length_ret)
 {
-	Dwarf *dwarf = dwarf_cu_getdwarf(die->cu);
-	if (!dwarf)
-		return drgn_error_libdw();
-
 	VECTOR(dwarf_die_vector, dies);
 	Dwarf_Die *cu_die = dwarf_die_vector_append_entry(&dies);
 	if (!cu_die)
 		return &drgn_enomem;
-
-	Dwarf_Half cu_version;
-	Dwarf_Off type_offset;
-	if (!dwarf_cu_die(die->cu, cu_die, &cu_version, NULL, NULL, NULL, NULL,
-			  &type_offset))
+	if (!dwarf_cu_die(die->cu, cu_die, NULL, NULL, NULL, NULL, NULL, NULL))
 		return drgn_error_libdw();
-	Dwarf_Off cu_die_offset = dwarf_dieoffset(cu_die);
-	bool debug_types = cu_version == 4 && type_offset != 0;
-	Dwarf_Off next_cu_offset;
-	uint64_t type_signature;
-	if (dwarf_next_unit(dwarf, cu_die_offset - dwarf_cuoffset(cu_die),
-			    &next_cu_offset, NULL, NULL, NULL, NULL, NULL,
-			    debug_types ? &type_signature : NULL, NULL))
-		return drgn_error_libdw();
-	const unsigned char *cu_end =
-		(unsigned char *)cu_die->addr - cu_die_offset + next_cu_offset;
 
 #define TOP() (dwarf_die_vector_last(&dies))
 	while ((char *)TOP()->addr <= (char *)die->addr) {
@@ -3182,7 +3164,11 @@ struct drgn_error *drgn_find_die_ancestors(Dwarf_Die *die, Dwarf_Die **dies_ret,
 			 * Instead, we found the end of the top DIE.
 			 */
 			unsigned char *addr = attr.valp;
-			if (!addr || addr >= cu_end)
+			/*
+			 * We never need to go past the target DIE. This also
+			 * ensures that addr is in bounds.
+			 */
+			if (!addr || addr > (unsigned char *)die->addr)
 				goto not_found;
 
 			/*
@@ -3203,7 +3189,8 @@ struct drgn_error *drgn_find_die_ancestors(Dwarf_Die *die, Dwarf_Die **dies_ret,
 				 */
 				new_size--;
 				addr++;
-				if (new_size <= 1 || addr >= cu_end)
+				if (new_size <= 1
+				    || addr > (unsigned char *)die->addr)
 					goto not_found;
 			}
 
