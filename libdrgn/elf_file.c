@@ -613,7 +613,7 @@ struct drgn_error *drgn_elf_file_get_dwarf(struct drgn_elf_file *file,
 	if (!file->_dwarf) {
 		struct drgn_elf_file *supplementary_file =
 			file->module->supplementary_debug_file;
-		if (supplementary_file) {
+		if (supplementary_file && !supplementary_file->_dwarf) {
 			supplementary_file->_dwarf =
 				dwarf_begin_elf(supplementary_file->elf,
 						DWARF_C_READ, NULL);
