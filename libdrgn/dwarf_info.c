@@ -2900,8 +2900,19 @@ drgn_dwarf_die_iterator_next(struct drgn_dwarf_die_iterator *it, bool children,
 				*TOP() = die;
 				return NULL;
 			} else if (r > 0) {
-				if (!die.addr)
+				if (!die.addr) {
+					/*
+					 * We reached the end of the unit and
+					 * there was no null terminator.
+					 */
+					if (subtree > 0) {
+						dwarf_die_vector_resize(&it->dies,
+									subtree);
+						return &drgn_stop;
+					}
+					dwarf_die_vector_resize(&it->dies, 1);
 					goto next_unit;
+				}
 				/*
 				 * The previous DIE is the last child of its
 				 * parent.
