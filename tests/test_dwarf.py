@@ -22,6 +22,7 @@ from drgn import (
     ProgramFlags,
     Qualifiers,
     TypeEnumerator,
+    TypeKind,
     TypeMember,
     TypeParameter,
     TypeTemplateParameter,
@@ -56,6 +57,7 @@ from tests.dwarfwriter import (
     create_dwarf_lnp,
 )
 from tests.elfwriter import ElfSection, ElfSymbol
+from tests.resources import get_resource
 
 bool_die = DwarfDie(
     DW_TAG.base_type,
@@ -2610,6 +2612,17 @@ class TestTypes(TestCase):
             prog.type("pid_t"),
             prog.typedef_type("pid_t", prog.int_type("int", 4, True)),
         )
+
+    def test_box_lookup(self):
+        prog = Program()
+        path = get_resource("box_lookup")
+        module = prog.extra_module("box_lookup", create=True)
+        module.try_file(path, force=True)
+        prog.language = Language.CPP
+        box_type = prog.type("alloc::boxed::Box<u32, alloc::alloc::Global>")
+        self.assertEqual(box_type.kind, TypeKind.POINTER)
+        self.assertEqual(box_type.type.name, "u32")
+        self.assertEqual(box_type.type.size, 4)
 
     def test_pointer(self):
         prog = dwarf_program(
