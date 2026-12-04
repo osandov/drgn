@@ -548,7 +548,7 @@ if mm:
             )
         )
         if not mm:
-            return
+            continue
 
         rows: List[Sequence[Any]] = [
             (
