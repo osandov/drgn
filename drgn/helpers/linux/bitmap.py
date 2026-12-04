@@ -41,7 +41,7 @@ def bitmap_weight(bitmap: Object, size: IntegerLike) -> int:
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
-    word_bits = 8 * sizeof(bitmap.type_.type)
+    word_bits = 8 * sizeof(bitmap.type_.unaliased().type)
 
     weight = 0
     for i in range(size // word_bits):

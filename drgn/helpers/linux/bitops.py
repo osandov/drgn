@@ -29,7 +29,7 @@ def for_each_set_bit(bitmap: Object, size: IntegerLike) -> Iterator[int]:
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
-    word_bits = 8 * sizeof(bitmap.type_.type)
+    word_bits = 8 * sizeof(bitmap.type_.unaliased().type)
     for i in range((size + word_bits - 1) // word_bits):
         word = bitmap[i].value_()
         for j in range(min(word_bits, size - word_bits * i)):
@@ -45,7 +45,7 @@ def for_each_clear_bit(bitmap: Object, size: IntegerLike) -> Iterator[int]:
     :param size: Size of *bitmap* in bits.
     """
     size = operator.index(size)
-    word_bits = 8 * sizeof(bitmap.type_.type)
+    word_bits = 8 * sizeof(bitmap.type_.unaliased().type)
     for i in range((size + word_bits - 1) // word_bits):
         word = bitmap[i].value_()
         for j in range(min(word_bits, size - word_bits * i)):
@@ -61,5 +61,5 @@ def test_bit(nr: IntegerLike, bitmap: Object) -> bool:
     :param bitmap: ``unsigned long *`` or ``unsigned long []``
     """
     nr = operator.index(nr)
-    word_bits = 8 * sizeof(bitmap.type_.type)
+    word_bits = 8 * sizeof(bitmap.type_.unaliased().type)
     return ((bitmap[nr // word_bits].value_() >> (nr & (word_bits - 1))) & 1) != 0
