@@ -14,7 +14,7 @@ import types
 from typing import Dict, Iterator, List, Mapping, Sequence, Union
 
 import _drgn_util.platform
-from drgn import IntegerLike, Object, Program, TypeKind, sizeof
+from drgn import IntegerLike, Object, Program, TypeKind
 from drgn.helpers.common.format import decode_flags
 from drgn.helpers.common.prog import takes_program_or_default
 from drgn.helpers.linux.bitops import for_each_set_bit
@@ -145,10 +145,7 @@ def decode_sigset(prog: Program, sigset: Union[Object, IntegerLike]) -> str:
         sigset = Object(prog, sigset_type, {"sig": sig_words})
 
     number_to_names = signal_numbers(sigset.prog_)
-    sig = sigset.sig
-    names = [
-        number_to_names[bit + 1][0] for bit in for_each_set_bit(sig, sizeof(sig) * 8)
-    ]
+    names = [number_to_names[bit + 1][0] for bit in for_each_set_bit(sigset.sig)]
     return f"{{{','.join(names)}}}"
 
 
