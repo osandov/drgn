@@ -1277,6 +1277,31 @@ drgn_unwind_with_cfi(struct drgn_program *prog, struct drgn_cfi_row **row,
 			return &drgn_not_found;
 		}
 	}
+	// AArch64 frame-pointer unwinding cannot recover sp. If the next
+	// frame's CFA depends on sp, same-value rules can reproduce the
+	// current frame without advancing. Keep usable CFI, but try the
+	// frame-pointer unwinder again if no registers make progress.
+	struct optional_uint64 pc = drgn_register_state_get_pc(unwound);
+	if (prog->platform.arch->arch == DRGN_ARCH_AARCH64
+	    && !drgn_register_state_get_cfa(regs).has_value
+	    && pc.has_value && pc.value == regs->_pc
+	    && unwound->interrupted == regs->interrupted) {
+		for (drgn_register_number regno = 0; regno < num_regs; regno++) {
+			// This is CFI metadata, not a machine register.
+			if (regno == DRGN_AARCH64_RA_SIGN_STATE_REGNO
+			    || !drgn_register_state_has_register(unwound, regno))
+				continue;
+			layout = &prog->platform.arch->register_layout[regno];
+			if (!drgn_register_state_has_register(regs, regno)
+			    || memcmp(&regs->buf[layout->offset],
+				      &unwound->buf[layout->offset],
+				      layout->size) != 0)
+				goto out;
+		}
+		drgn_register_state_destroy(unwound);
+		return &drgn_not_found;
+	}
+out:
 	*ret = unwound;
 	return NULL;
 }
