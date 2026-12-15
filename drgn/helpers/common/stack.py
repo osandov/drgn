@@ -192,7 +192,7 @@ def print_registers(prog: Program, regs: Dict[str, int], indent: str = "    ") -
     elif prog.platform.arch == Architecture.S390X:
         rows = [
             ("pswm", "pswa", "r0"),
-            ("r1", "r3", "r3"),
+            ("r1", "r2", "r3"),
             ("r4", "r5", "r6"),
             ("r7", "r8", "r9"),
             ("r10", "r11", "r12"),
