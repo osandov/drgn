@@ -819,6 +819,18 @@ struct drgn_error *drgn_program_set_core_dump(struct drgn_program *prog,
 struct drgn_error *drgn_program_set_core_dump_fd(struct drgn_program *prog, int fd);
 
 /**
+ * Set a @ref drgn_program to an ELF core dump in memory.
+ *
+ * @param[in] buf Contents of core dump. This is not copied or modified. It must
+ * remain valid and unchanged until the program is destroyed.
+ * @param[in] size Size of @p buf in bytes.
+ * @return @c NULL on success, non-@c NULL on error.
+ */
+struct drgn_error *drgn_program_set_core_dump_buffer(struct drgn_program *prog,
+						     const void *buf,
+						     size_t size);
+
+/**
  * Set a @ref drgn_program to the running operating system kernel.
  *
  * @return @c NULL on success, non-@c NULL on error.
@@ -948,7 +960,7 @@ struct drgn_error *drgn_program_address_size(struct drgn_program *prog,
  * Get the path of the core dump that a @ref drgn_program was created from.
  *
  * @return Path which is valid until the program is destroyed, or @c NULL if the
- * program was not created from a core dump.
+ * program was not created from a core dump file.
  */
 const char *drgn_program_core_dump_path(struct drgn_program *prog);
 

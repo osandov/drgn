@@ -101,34 +101,57 @@ struct drgn_error *drgn_memory_reader_read(struct drgn_memory_reader *reader,
 					   void *buf, uint64_t address,
 					   size_t count, bool physical);
 
-/** Argument for @ref drgn_read_memory_file(). */
+/**
+ * Argument for @ref drgn_read_memory_file() and @ref drgn_read_memory_buffer().
+ */
 struct drgn_memory_file_segment {
-	/** Offset in the file where the segment starts. */
-	uint64_t file_offset;
 	/**
 	 * Size of the segment in the file. This may be less than the size of
 	 * the segment in memory.
 	 */
 	uint64_t file_size;
-	/** File descriptor. */
-	int fd;
-	/**
-	 * If @c true, EIO is treated as a fault. Otherwise, it is treated as an
-	 * OS error.
-	 */
-	bool eio_is_fault;
 	/**
 	 * If @c true, reads between @ref file_size and the size of the segment
 	 * in memory will be returned as zeroes. Otherwise, such reads will
 	 * result in a fault.
 	 */
 	bool zerofill;
+	union {
+		/** For @ref drgn_read_memory_file(). */
+		struct {
+			/** Offset in the file where the segment starts. */
+			uint64_t file_offset;
+			/** File descriptor. */
+			int fd;
+			/**
+			 * If @c true, EIO is treated as a fault. Otherwise, it
+			 * is treated as an OS error.
+			 */
+			bool eio_is_fault;
+		};
+		/** For @ref drgn_read_memory_buffer(). */
+		struct {
+			/** Start of the segment in the buffer. */
+			const char *buf;
+			/**
+			 * Number of bytes from @ref buf to the end of the
+			 * buffer. This is less than @ref file_size if the core
+			 * dump is truncated.
+			 */
+			uint64_t buf_size;
+		};
+	};
 };
 
 /** @ref drgn_memory_read_fn which reads from a file. */
 struct drgn_error *drgn_read_memory_file(void *buf, uint64_t address,
 					 size_t count, uint64_t offset,
 					 void *arg, bool physical);
+
+/** @ref drgn_memory_read_fn which reads from a file's contents in memory. */
+struct drgn_error *drgn_read_memory_buffer(void *buf, uint64_t address,
+					   size_t count, uint64_t offset,
+					   void *arg, bool physical);
 
 /** @} */
 

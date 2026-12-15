@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 import ctypes
 import itertools
+import mmap
 import os
 import sys
 import tempfile
@@ -1211,6 +1212,64 @@ class TestCoreDump(TestCase):
         with self.assertRaisesRegex(FaultError, "memory not saved in core dump") as cm:
             prog.read(0xFFFF0000, len(data) + 4)
         self.assertEqual(cm.exception.address, 0xFFFF000C)
+
+
+class TestCoreDumpBuffer(TestCase):
+    DATA = b"hello, world"
+
+    def core_dump(self, **kwargs):
+        return create_elf_file(
+            ET.CORE,
+            [ElfSection(p_type=PT.LOAD, vaddr=0xFFFF0000, paddr=0xA0, data=self.DATA)],
+            **kwargs,
+        )
+
+    def map(self, contents):
+        with tempfile.TemporaryFile() as f:
+            f.write(contents)
+            f.flush()
+            return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+    def test_mmap(self):
+        for bits, little_endian in itertools.product((32, 64), (True, False)):
+            with self.subTest(bits=bits, little_endian=little_endian):
+                prog = Program()
+                prog.set_core_dump_buffer(
+                    self.map(self.core_dump(bits=bits, little_endian=little_endian))
+                )
+                self.assertIsNone(prog.core_dump_path)
+                self.assertEqual(prog.read(0xFFFF0000, len(self.DATA)), self.DATA)
+                self.assertEqual(
+                    prog.read(0xA0, len(self.DATA), physical=True), self.DATA
+                )
+
+    def test_cannot_close(self):
+        buffer = self.map(self.core_dump())
+        prog = Program()
+        prog.set_core_dump_buffer(buffer)
+        self.assertRaises(BufferError, buffer.close)
+
+    def test_not_core_dump(self):
+        prog = Program()
+        for contents in (b"KDUMP   ", create_elf_file(ET.EXEC, [])):
+            # This also checks that the buffer can be closed after an error.
+            with self.map(contents) as buffer:
+                self.assertRaisesRegex(
+                    ValueError,
+                    "not an ELF core file",
+                    prog.set_core_dump_buffer,
+                    buffer,
+                )
+
+    def test_truncated(self):
+        contents = self.core_dump()
+        prog = Program()
+        prog.set_core_dump_buffer(contents[: contents.index(self.DATA) + 5])
+        self.assertEqual(prog.read(0xFFFF0000, 5), self.DATA[:5])
+        with self.assertRaises(FaultError) as cm:
+            prog.read(0xFFFF0000, 6)
+        self.assertEqual(cm.exception.address, 0xFFFF0005)
+        self.assertRaises(FaultError, prog.read, 0xFFFF0006, 1)
 
 
 def make_vmcoreinfo(

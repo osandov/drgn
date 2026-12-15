@@ -981,6 +981,39 @@ static PyObject *Program_set_core_dump(Program *self, PyObject *args,
 	Py_RETURN_NONE;
 }
 
+static PyObject *Program_set_core_dump_buffer(Program *self, PyObject *args,
+					      PyObject *kwds)
+{
+	static char *keywords[] = {"buffer", NULL};
+	struct drgn_error *err;
+	PyObject *obj;
+
+	if (!PyArg_ParseTupleAndKeywords(args, kwds, "O:set_core_dump_buffer",
+					 keywords, &obj))
+		return NULL;
+
+	// Holding a memoryview prevents obj from being closed or resized.
+	_cleanup_pydecref_ PyObject *view = PyMemoryView_FromObject(obj);
+	if (!view)
+		return NULL;
+	Py_buffer *buffer = PyMemoryView_GET_BUFFER(view);
+	if (!PyBuffer_IsContiguous(buffer, 'C')) {
+		PyErr_SetString(PyExc_BufferError, "buffer is not contiguous");
+		return NULL;
+	}
+	if (Program_hold_object(self, view))
+		return NULL;
+
+	err = drgn_program_set_core_dump_buffer(&self->prog, buffer->buf,
+						buffer->len);
+	if (err) {
+		pyobjectp_set_delete(&self->objects, &view);
+		Py_DECREF(view);
+		return set_drgn_error(err);
+	}
+	Py_RETURN_NONE;
+}
+
 static PyObject *Program_set_kernel(Program *self)
 {
 	struct drgn_error *err;
@@ -2295,6 +2328,8 @@ static PyMethodDef Program_methods[] = {
 	 METH_VARARGS | METH_KEYWORDS, drgn_Program_add_object_finder_DOC},
 	{"set_core_dump", (PyCFunction)Program_set_core_dump,
 	 METH_VARARGS | METH_KEYWORDS, drgn_Program_set_core_dump_DOC},
+	{"set_core_dump_buffer", (PyCFunction)Program_set_core_dump_buffer,
+	 METH_VARARGS | METH_KEYWORDS, drgn_Program_set_core_dump_buffer_DOC},
 	{"set_kernel", (PyCFunction)Program_set_kernel, METH_NOARGS,
 	 drgn_Program_set_kernel_DOC},
 	{"set_linux_kernel_custom", (PyCFunction)Program_set_linux_kernel_custom,
