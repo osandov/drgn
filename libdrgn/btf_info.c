@@ -666,8 +666,8 @@ make_constant(struct drgn_btf_index_item *entry, struct drgn_object *ret)
 }
 
 static struct drgn_error *
-make_function(const char *name, struct drgn_btf_index_item *entry,
-	      struct drgn_object *ret)
+make_object_from_symbol(const char *name, struct drgn_btf_index_item *entry,
+                        struct drgn_object *ret)
 {
 	struct drgn_error *err;
 	struct drgn_btf *db = entry->btf;
@@ -702,8 +702,10 @@ static struct drgn_error *drgn_btf_object_find(
 	if (filename)
 		preferred_module = drgn_module_find_by_name(prog, filename);
 
+	struct hash_pair hp = drgn_btf_index_hash(&name);
+
 	if (flags & DRGN_FIND_OBJECT_CONSTANT) {
-		it = drgn_btf_index_search(&bi->constants, &key);
+		it = drgn_btf_index_search_hashed(&bi->constants, &key, hp);
 		if (it.entry) {
 			struct drgn_btf_index_bucket *bucket = &it.entry->value;
 			for (size_t i = 0; i < drgn_btf_index_bucket_size(bucket); i++) {
@@ -716,21 +718,31 @@ static struct drgn_error *drgn_btf_object_find(
 			}
 		}
 	}
-	if (flags & DRGN_FIND_OBJECT_FUNCTION) {
-		it = drgn_btf_index_search(&bi->functions, &key);
+	if (flags & DRGN_FIND_OBJECT_VARIABLE) {
+		it = drgn_btf_index_search_hashed(&bi->variables, &key, hp);
 		if (it.entry) {
 			struct drgn_btf_index_bucket *bucket = &it.entry->value;
 			for (size_t i = 0; i < drgn_btf_index_bucket_size(bucket); i++) {
 				struct drgn_btf_index_item *entry =
 					drgn_btf_index_bucket_at(bucket, i);
-				const struct btf_type *tp =
-					btf__type_by_id(entry->btf->btf, entry->type_id);
-				if (!btf_is_func(tp))
-					continue;
 				if (preferred_module &&
 				    entry->btf->module != preferred_module)
 					continue;
-				return make_function(key, entry, ret);
+				return make_object_from_symbol(key, entry, ret);
+			}
+		}
+	}
+	if (flags & DRGN_FIND_OBJECT_FUNCTION) {
+		it = drgn_btf_index_search_hashed(&bi->functions, &key, hp);
+		if (it.entry) {
+			struct drgn_btf_index_bucket *bucket = &it.entry->value;
+			for (size_t i = 0; i < drgn_btf_index_bucket_size(bucket); i++) {
+				struct drgn_btf_index_item *entry =
+					drgn_btf_index_bucket_at(bucket, i);
+				if (preferred_module &&
+				    entry->btf->module != preferred_module)
+					continue;
+				return make_object_from_symbol(key, entry, ret);
 			}
 		}
 	}
@@ -888,6 +900,10 @@ static struct drgn_error *index_btf(struct drgn_btf *db)
 			if (!index_name(&db->module->prog->dbinfo.btf.functions,
 			                name, &value))
 				return &drgn_enomem;
+		} else if (kind == BTF_KIND_VAR) {
+			if (!index_name(&db->module->prog->dbinfo.btf.variables,
+			                name, &value))
+				return &drgn_enomem;
 		}
 	}
 	return NULL;
@@ -963,6 +979,7 @@ error:
 	clear_btf_index_on_failure(&prog->dbinfo.btf.types, db);
 	clear_btf_index_on_failure(&prog->dbinfo.btf.constants, db);
 	clear_btf_index_on_failure(&prog->dbinfo.btf.functions, db);
+	clear_btf_index_on_failure(&prog->dbinfo.btf.variables, db);
 	drgn_btf_deinit(db);
 	return err;
 }
@@ -1025,6 +1042,7 @@ void drgn_btf_info_init(struct drgn_debug_info *dbi)
 	drgn_btf_index_init(&dbi->btf.types);
 	drgn_btf_index_init(&dbi->btf.constants);
 	drgn_btf_index_init(&dbi->btf.functions);
+	drgn_btf_index_init(&dbi->btf.variables);
 
 	// Register finders with index 1 so that DWARF is used first.
 	const struct drgn_type_finder_ops type_finder_ops = {
@@ -1053,6 +1071,7 @@ static void deinit_index(struct drgn_btf_index *table)
 
 void drgn_btf_info_deinit(struct drgn_debug_info *dbi)
 {
+	deinit_index(&dbi->btf.variables);
 	deinit_index(&dbi->btf.functions);
 	deinit_index(&dbi->btf.constants);
 	deinit_index(&dbi->btf.types);

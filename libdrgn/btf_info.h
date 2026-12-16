@@ -66,6 +66,7 @@ struct drgn_btf_info {
 	struct drgn_btf_index types;
 	struct drgn_btf_index constants;
 	struct drgn_btf_index functions;
+	struct drgn_btf_index variables;
 };
 
 #if defined(WITH_LIBBPF)
