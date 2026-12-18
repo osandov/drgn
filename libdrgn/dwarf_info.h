@@ -94,6 +94,7 @@ DEFINE_HASH_TABLE_TYPE(drgn_namespace_table,
 	X(enumerator)								\
 	X(subprogram)								\
 	X(variable)								\
+	X(pointer_type)								\
 	X(base_type)
 
 enum drgn_dwarf_index_tag {

@@ -2354,6 +2354,7 @@ c_parse_specifier_qualifier_list(struct drgn_program *prog,
 					 | (1 << DRGN_TYPE_UNION)
 					 | (1 << DRGN_TYPE_CLASS)
 					 | (1 << DRGN_TYPE_ENUM)
+					 | (1 << DRGN_TYPE_POINTER)
 					 | (1 << DRGN_TYPE_TYPEDEF));
 			} else {
 				kinds = 1 << DRGN_TYPE_TYPEDEF;
