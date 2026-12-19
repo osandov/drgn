@@ -673,16 +673,6 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
         # but it is an alias of struct page::slab_list.)
         slab_list_member = "slab_list" if slab_type.has_member("slab_list") else "lru"
         for per_node in self._for_each_per_node():
-            node = self._per_node_to_node(per_node)
-            try:
-                nr_slabs = node.nr_slabs
-            except AttributeError:
-                raise ValueError(
-                    "slab_cache_usage() requires CONFIG_SLUB_DEBUG enabled in the kernel"
-                ) from None
-            num_slabs += nr_slabs.counter.value_()
-            num_objs += node.total_objects.counter.value_()
-
             barn = self._per_node_to_barn(per_node)
             if barn:
                 for sheaf in validate_list_for_each_entry(
@@ -691,6 +681,19 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
                     "barn_list",
                 ):
                     free_objs += sheaf.size.value_()
+
+            node = self._per_node_to_node(per_node)
+            # Since Linux 7.1, a node without memory can still have a barn.
+            if not node:
+                continue
+            try:
+                nr_slabs = node.nr_slabs
+            except AttributeError:
+                raise ValueError(
+                    "slab_cache_usage() requires CONFIG_SLUB_DEBUG enabled in the kernel"
+                ) from None
+            num_slabs += nr_slabs.counter.value_()
+            num_objs += node.total_objects.counter.value_()
 
             # This is racy. On live kernels, we retry a limited number of times.
             for attempts_remaining in range(num_attempts, -1, -1):
