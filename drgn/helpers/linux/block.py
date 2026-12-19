@@ -358,12 +358,12 @@ def _blk_mq_tags_for_each(
     nr_reserved_tags = tags.nr_reserved_tags.value_()
     if nr_reserved_tags:
         for bit in sbitmap_for_each_set(tags.breserved_tags.sb.address_of_()):
-            bit += nr_reserved_tags
             rq = rqs[bit].read_()
             if pred is None or pred(rq, bit):
                 yield rq
 
     for bit in sbitmap_for_each_set(tags.bitmap_tags.sb.address_of_()):
+        bit += nr_reserved_tags
         rq = rqs[bit].read_()
         if pred is None or pred(rq, bit):
             yield rq
