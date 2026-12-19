@@ -222,6 +222,10 @@ def module_kallsyms(module: Object) -> List[Symbol]:
     # quite slow. So read the entire array of bytes into a Python bytes value,
     # and we'll extract the individual symbol strings from there.
     last_string_start = symtab[num_symtab - 1].st_name.value_()
+    # While a module is being initialized, ks.strtab is its file's string table,
+    # where the names can be in any order.
+    if ks is module or ks != module.core_kallsyms.address_of_():
+        last_string_start = max(sym.st_name.value_() for sym in symtab)
     last_string_len = len(ks.strtab[last_string_start].address_of_().string_()) + 1
     strtab = prog.read(ks.strtab.value_(), last_string_start + last_string_len)
     syms = []
