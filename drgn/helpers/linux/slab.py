@@ -496,9 +496,13 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
 
         return _try_hardened_freelist_dereference
 
-    @staticmethod
-    def _sheaf_get_objects(sheaf: Object, result: Set[int]) -> None:
-        for object in sheaf.objects[: sheaf.size]:
+    def _sheaf_get_objects(self, sheaf: Object, result: Set[int]) -> None:
+        size = sheaf.size.value_()
+        if size > self._slab_cache.sheaf_capacity:
+            raise SlabCorruptionError(
+                f"{_slab_cache_name(self._slab_cache)} sheaf contains {size} objects"
+            )
+        for object in sheaf.objects[:size]:
             result.add(object.value_())
 
     def _sheaves_full_objects(self) -> Set[int]:
