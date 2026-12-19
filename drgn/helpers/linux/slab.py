@@ -376,7 +376,10 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
             self._per_node_to_node: Callable[[Object], Object] = (
                 lambda per_node: per_node
             )
-            return self._slab_cache.node[: nr_node_ids(self._prog)]
+            # The entry of a node without memory is NULL.
+            return filter(
+                None, self._slab_cache.node[: nr_node_ids(self._prog)].read_()
+            )
         self._per_node_to_node = lambda per_node: per_node.node.read_()
         return per_node[: nr_node_ids(self._prog)]
 
