@@ -46,7 +46,7 @@ from drgn import (
 from drgn.helpers import ValidationError
 from drgn.helpers.common.format import escape_ascii_string
 from drgn.helpers.common.prog import takes_program_or_default
-from drgn.helpers.linux.cpumask import for_each_online_cpu
+from drgn.helpers.linux.cpumask import for_each_possible_cpu
 from drgn.helpers.linux.list import list_for_each_entry, validate_list_for_each_entry
 from drgn.helpers.linux.mm import (
     PageSlab,
@@ -582,7 +582,7 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
         else:
             if cpu_sheaves:
                 try:
-                    for cpu in for_each_online_cpu(self._prog):
+                    for cpu in for_each_possible_cpu(self._prog):
                         pcs = per_cpu_ptr(cpu_sheaves, cpu)
                         main = pcs.main.read_()
                         if main:
@@ -617,7 +617,7 @@ class _SlabCacheHelperSlub(_SlabCacheHelper):
             # page *page`.
             cpu_slab_member = "slab" if hasattr(cpu_slab, "slab") else "page"
             try:
-                for cpu in for_each_online_cpu(self._prog):
+                for cpu in for_each_possible_cpu(self._prog):
                     this_cpu_slab = per_cpu_ptr(cpu_slab, cpu)
                     slab = this_cpu_slab.member_(cpu_slab_member).read_()
                     if slab and slab.slab_cache == self._slab_cache:
@@ -785,7 +785,7 @@ class _SlabCacheHelperSlab(_SlabCacheHelper):
         array_caches: Set[int] = set()
 
         cpu_cache = self._slab_cache.cpu_cache.read_()
-        for cpu in for_each_online_cpu(self._prog):
+        for cpu in for_each_possible_cpu(self._prog):
             self._slab_add_array_cache(array_caches, per_cpu_ptr(cpu_cache, cpu))
 
         nodes = self._slab_cache.node
