@@ -188,7 +188,7 @@ def module_kallsyms(module: Object) -> List[Symbol]:
     :param module: ``struct module *``
     """
     try:
-        ks = module.kallsyms
+        ks = module.kallsyms.read_()
     except AttributeError:
         # Prior to 8244062ef1e54 ("modules: fix longstanding /proc/kallsyms vs
         # module insertion race."), the kallsyms variables were stored directly
