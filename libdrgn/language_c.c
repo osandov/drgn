@@ -15,6 +15,7 @@
 #include "c_lexer.h"
 #include "error.h"
 #include "language.h" // IWYU pragma: associated
+#include "language_rust.h"
 #include "lexer.h"
 #include "minmax.h"
 #include "object.h"
@@ -578,6 +579,14 @@ c_format_type_name_impl(struct drgn_qualified_type qualified_type,
 	} else {
 		return c_declare_variable(qualified_type, NULL, 0, false, sb);
 	}
+}
+
+static struct drgn_error *
+c_format_object_type_name(struct drgn_qualified_type qualified_type, struct string_builder *sb)
+{
+	if (drgn_type_language(qualified_type.type) == &drgn_language_rust)
+		return drgn_rust_append_type_name(qualified_type, sb);
+	return c_format_type_name_impl(qualified_type, sb);
 }
 
 static struct drgn_error *
@@ -1403,8 +1412,7 @@ c_format_pointer_object(const struct drgn_object *obj,
 	if (options->flags & DRGN_FORMAT_OBJECT_TYPE_NAME) {
 		if (!string_builder_appendc(sb, '('))
 			return &drgn_enomem;
-		err = c_format_type_name_impl(drgn_object_qualified_type(obj),
-					      sb);
+		err = c_format_object_type_name(drgn_object_qualified_type(obj), sb);
 		if (err)
 			return err;
 		if (!string_builder_appendc(sb, ')'))
@@ -1706,8 +1714,7 @@ c_format_object_impl(const struct drgn_object *obj, size_t indent,
 
 		if (!string_builder_appendc(sb, '('))
 			return &drgn_enomem;
-		err = c_format_type_name_impl(drgn_object_qualified_type(obj),
-					      sb);
+		err = c_format_object_type_name(drgn_object_qualified_type(obj), sb);
 		if (err)
 			return err;
 		if (!string_builder_appendc(sb, ')'))
@@ -2666,7 +2673,7 @@ c_type_from_declarator(struct drgn_program *prog,
 				if (!err) {
 					err = drgn_pointer_type_create(prog, *ret,
 								       address_size,
-								       DRGN_PROGRAM_ENDIAN,
+								       DRGN_PROGRAM_ENDIAN, NULL,
 								       drgn_type_language(ret->type),
 								       &ret->type);
 				}
@@ -3491,7 +3498,7 @@ static struct drgn_error *c_operand_type(const struct drgn_object *obj,
 		err = drgn_pointer_type_create(drgn_object_program(obj),
 					       drgn_type_type(type_ret->underlying_type),
 					       address_size,
-					       DRGN_PROGRAM_ENDIAN,
+					       DRGN_PROGRAM_ENDIAN, NULL,
 					       drgn_type_language(type_ret->underlying_type),
 					       &type_ret->type);
 		if (err)
@@ -3509,7 +3516,7 @@ static struct drgn_error *c_operand_type(const struct drgn_object *obj,
 			return err;
 		err = drgn_pointer_type_create(drgn_object_program(obj),
 					       function_type, address_size,
-					       DRGN_PROGRAM_ENDIAN,
+					       DRGN_PROGRAM_ENDIAN, NULL,
 					       drgn_type_language(type_ret->underlying_type),
 					       &type_ret->type);
 		if (err)
@@ -4008,6 +4015,38 @@ LIBDRGN_PUBLIC const struct drgn_language drgn_language_cpp = {
 	.format_variable_declaration = c_format_variable_declaration,
 	.format_object = c_format_object,
 	.find_type = c_family_find_type,
+	.type_subobject = c_family_type_subobject,
+	.integer_literal = c_integer_literal,
+	.bool_literal = c_bool_literal,
+	.float_literal = c_float_literal,
+	.op_cast = c_op_cast,
+	.op_implicit_convert = c_op_implicit_convert,
+	.op_bool = c_op_bool,
+	.op_cmp = c_op_cmp,
+	.op_add = c_op_add,
+	.op_sub = c_op_sub,
+	.op_mul = c_op_mul,
+	.op_div = c_op_div,
+	.op_mod = c_op_mod,
+	.op_lshift = c_op_lshift,
+	.op_rshift = c_op_rshift,
+	.op_and = c_op_and,
+	.op_or = c_op_or,
+	.op_xor = c_op_xor,
+	.op_pos = c_op_pos,
+	.op_neg = c_op_neg,
+	.op_not = c_op_not,
+};
+
+LIBDRGN_PUBLIC const struct drgn_language drgn_language_rust = {
+	.name = "Rust",
+	.number = DRGN_LANGUAGE_RUST,
+	.has_namespaces = true,
+	.format_type_name = drgn_rust_format_type_name,
+	.format_type = drgn_rust_format_type,
+	.format_variable_declaration = drgn_rust_format_variable_declaration,
+	.format_object = c_format_object,
+	.find_type = drgn_rust_find_type,
 	.type_subobject = c_family_type_subobject,
 	.integer_literal = c_integer_literal,
 	.bool_literal = c_bool_literal,

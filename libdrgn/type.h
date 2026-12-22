@@ -87,6 +87,8 @@ struct drgn_member_value {
 DEFINE_HASH_MAP_TYPE(drgn_member_map, struct drgn_member_key,
 		      struct drgn_member_value);
 DEFINE_HASH_SET_TYPE(drgn_type_set, struct drgn_type *);
+
+DEFINE_HASH_SET_TYPE(drgn_type_name_set, struct nstring);
 #endif
 
 /**
@@ -403,6 +405,8 @@ drgn_typedef_type_create(struct drgn_program *prog, const char *name,
  * @param[in] prog Program owning type.
  * @param[in] referenced_type Type referenced by the pointer type.
  * @param[in] size Size of the type in bytes.
+ * @param[in] name Name of the type or @c NULL if it doesn't have a name. The
+ * string must remain valid for the lifetime of @p prog.
  * @param[in] lang Language of the type or @c NULL for the default language of
  * @p prog.
  * @param[out] ret Returned type.
@@ -412,7 +416,7 @@ struct drgn_error *
 drgn_pointer_type_create(struct drgn_program *prog,
 			 struct drgn_qualified_type referenced_type,
 			 uint64_t size, enum drgn_byte_order byte_order,
-			 const struct drgn_language *lang,
+			 const char *name, const struct drgn_language *lang,
 			 struct drgn_type **ret);
 
 /**
@@ -604,6 +608,13 @@ struct drgn_error *drgn_type_bit_size(struct drgn_type *type,
 struct drgn_error *drgn_dwarf_type_alignment(struct drgn_type *type,
 					     uint64_t *ret);
 
+struct drgn_error *drgn_dwarf_type_source_location(struct drgn_type *type, int64_t member_index,
+						   const char **filename_ret, int *line_ret, int *column_ret);
+
+struct string_builder;
+
+struct drgn_error *drgn_dwarf_type_append_scopes(struct drgn_type *type, struct string_builder *sb);
+
 /** Initialize type-related fields in a @ref drgn_program. */
 void drgn_program_init_types(struct drgn_program *prog);
 /** Deinitialize type-related fields in a @ref drgn_program. */
@@ -630,6 +641,22 @@ struct drgn_error *drgn_program_find_type_impl(struct drgn_program *prog,
 					       size_t name_len,
 					       const char *filename,
 					       struct drgn_qualified_type *ret);
+
+/**
+ * Get a copy of a type name owned by a @ref drgn_program.
+ *
+ * Equal names return the same copy, which remains valid for the lifetime of
+ * the program.
+ *
+ * @param[in] name Name, which doesn't need to be null-terminated.
+ * @param[in] name_len Length of @p name in bytes.
+ * @param[out] ret Returned copy.
+ * @return @c NULL on success, non-@c NULL on error.
+ */
+struct drgn_error *drgn_program_intern_type_name(struct drgn_program *prog,
+						 const char *name,
+						 size_t name_len,
+						 const char **ret);
 
 /** Find a primitive type in a @ref drgn_program. */
 struct drgn_error *

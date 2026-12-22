@@ -630,9 +630,14 @@ class TestTypes(TestCase):
                 "WithUnit",
                 4,
                 (
-                    TypeMember(prog.int_type("int", 4, True), "x", 0),
-                    TypeMember(prog.struct_type("()", 0, ()), "u", 32),
+                    TypeMember(
+                        prog.int_type("int", 4, True, language=Language.RUST), "x", 0
+                    ),
+                    TypeMember(
+                        prog.struct_type("()", 0, (), language=Language.RUST), "u", 32
+                    ),
                 ),
+                language=Language.RUST,
             ),
         )
         obj = Object.from_bytes_(prog, prog.type("TEST"), b"\x01\x00\x00\x00")
@@ -1225,6 +1230,64 @@ class TestTypes(TestCase):
                         language=Language.CPP,
                     ),
                 )
+
+    def test_incomplete_to_complete_namespace_rust(self):
+        prog = dwarf_program(
+            wrap_test_type_dies(
+                DwarfDie(
+                    DW_TAG.pointer_type,
+                    (
+                        DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 8),
+                        DwarfAttrib(DW_AT.type, DW_FORM.ref4, "incomplete_struct_die"),
+                    ),
+                ),
+                DwarfDie(
+                    DW_TAG.namespace,
+                    (DwarfAttrib(DW_AT.name, DW_FORM.string, "core"),),
+                    (
+                        DwarfLabel("incomplete_struct_die"),
+                        DwarfDie(
+                            DW_TAG.structure_type,
+                            (
+                                DwarfAttrib(DW_AT.name, DW_FORM.string, "Point"),
+                                DwarfAttrib(
+                                    DW_AT.declaration, DW_FORM.flag_present, True
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                DwarfDie(
+                    DW_TAG.namespace,
+                    (DwarfAttrib(DW_AT.name, DW_FORM.string, "core"),),
+                    (
+                        DwarfDie(
+                            DW_TAG.structure_type,
+                            (
+                                DwarfAttrib(DW_AT.name, DW_FORM.string, "Point"),
+                                DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 8),
+                            ),
+                        ),
+                    ),
+                ),
+                # Incorrect structure we should not access
+                DwarfDie(
+                    DW_TAG.structure_type,
+                    (
+                        DwarfAttrib(DW_AT.name, DW_FORM.string, "Point"),
+                        DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 4),
+                    ),
+                ),
+            ),
+            lang=DW_LANG.Rust,
+        )
+        self.assertIdentical(
+            prog.type("TEST").type,
+            prog.pointer_type(
+                prog.struct_type("Point", 8, (), language=Language.RUST),
+                language=Language.RUST,
+            ),
+        )
 
     def test_incomplete_to_complete_specification(self):
         for version in (4, 5):
@@ -3255,6 +3318,40 @@ class TestTypes(TestCase):
             prog.type("TEST").type, prog.pointer_type(prog.void_type())
         )
 
+    def test_pointer_name(self):
+        prog = dwarf_program(
+            wrap_test_type_dies(
+                DwarfDie(
+                    DW_TAG.pointer_type,
+                    (
+                        DwarfAttrib(DW_AT.name, DW_FORM.string, "&int"),
+                        DwarfAttrib(DW_AT.type, DW_FORM.ref4, "int_die"),
+                    ),
+                ),
+                *labeled_int_die,
+            )
+        )
+        self.assertIdentical(
+            prog.type("TEST").type,
+            prog.pointer_type(prog.int_type("int", 4, True), name="&int"),
+        )
+
+    def test_pointer_invalid_name(self):
+        prog = dwarf_program(
+            wrap_test_type_dies(
+                DwarfDie(
+                    DW_TAG.pointer_type,
+                    (DwarfAttrib(DW_AT.name, DW_FORM.data1, 0),),
+                )
+            )
+        )
+        self.assertRaisesRegex(
+            BadDataError,
+            "DW_TAG_pointer_type has invalid DW_AT_name",
+            prog.type,
+            "TEST",
+        )
+
     def test_array(self):
         prog = dwarf_program(
             wrap_test_type_dies(
@@ -4521,6 +4618,11 @@ class TestTypes(TestCase):
                     prog.type("TEST").type,
                     prog.int_type("int", 4, True, language=Language.C),
                 )
+        prog = dwarf_program(wrap_test_type_dies(int_die), lang=DW_LANG.Rust)
+        self.assertIdentical(
+            prog.type("TEST").type,
+            prog.int_type("int", 4, True, language=Language.RUST),
+        )
         prog = dwarf_program(wrap_test_type_dies(int_die), lang=DW_LANG.BLISS)
         self.assertIdentical(
             prog.type("TEST").type,
@@ -4699,6 +4801,70 @@ class TestTypes(TestCase):
                     ),
                 )
                 self.assertIdentical(prog.type("struct point"), prog.type("TEST").type)
+
+    def test_rust_type_names(self):
+        def struct_die(name, size):
+            return DwarfDie(
+                DW_TAG.structure_type,
+                (
+                    DwarfAttrib(DW_AT.name, DW_FORM.string, name),
+                    DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, size),
+                ),
+            )
+
+        def namespace_die(name, *children):
+            return DwarfDie(
+                DW_TAG.namespace,
+                (DwarfAttrib(DW_AT.name, DW_FORM.string, name),),
+                children,
+            )
+
+        structural_names = (
+            ("&dyn rtest::Animal", 16),
+            ("(alloc::string::String, u8)", 32),
+            ("<rtest::Point as core::fmt::Debug>::{vtable_type}", 24),
+        )
+        prog = dwarf_program(
+            (
+                namespace_die("rtest", struct_die("Point", 8)),
+                namespace_die(
+                    "alloc", namespace_die("string", struct_die("String", 24))
+                ),
+                *(struct_die(name, size) for name, size in structural_names),
+                DwarfDie(
+                    DW_TAG.base_type,
+                    (
+                        DwarfAttrib(DW_AT.name, DW_FORM.string, "()"),
+                        DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 0),
+                        DwarfAttrib(DW_AT.encoding, DW_FORM.data1, DW_ATE.unsigned),
+                    ),
+                ),
+            ),
+            lang=DW_LANG.Rust,
+        )
+        prog.language = Language.RUST
+
+        point = prog.type("rtest::Point")
+        self.assertIdentical(
+            point, prog.struct_type("Point", 8, (), language=Language.RUST)
+        )
+        self.assertIdentical(
+            prog.type("alloc::string::String"),
+            prog.struct_type("String", 24, (), language=Language.RUST),
+        )
+        for name, size in structural_names:
+            with self.subTest(name=name):
+                self.assertIdentical(
+                    prog.type(name),
+                    prog.struct_type(name, size, (), language=Language.RUST),
+                )
+        self.assertIdentical(
+            prog.type("()"), prog.struct_type("()", 0, (), language=Language.RUST)
+        )
+        self.assertIdentical(
+            prog.type("&rtest::Point"),
+            prog.pointer_type(point, name="&rtest::Point", language=Language.RUST),
+        )
 
     def test_namespaces(self):
         def make_composite_die(tag: DW_TAG, name: str) -> DwarfDie:
@@ -5121,6 +5287,250 @@ class TestTypes(TestCase):
         self.assertEqual(alignof(type), 64)
         self.assertEqual(alignof(prog.type("DECLARED").type), 64)
         self.assertEqual(alignof(type), 64)
+
+    def test_source_location(self):
+        prog = dwarf_program(
+            wrap_test_type_dies(
+                DwarfDie(
+                    DW_TAG.structure_type,
+                    (
+                        DwarfAttrib(DW_AT.name, DW_FORM.string, "point"),
+                        DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 8),
+                        DwarfAttrib(DW_AT.decl_file, DW_FORM.udata, "foo.c"),
+                        DwarfAttrib(DW_AT.decl_line, DW_FORM.data1, 1),
+                        DwarfAttrib(DW_AT.decl_column, DW_FORM.data1, 8),
+                    ),
+                    (
+                        DwarfDie(
+                            DW_TAG.member,
+                            (
+                                DwarfAttrib(DW_AT.name, DW_FORM.string, "x"),
+                                DwarfAttrib(DW_AT.type, DW_FORM.ref4, "int_die"),
+                                DwarfAttrib(DW_AT.decl_file, DW_FORM.udata, "foo.c"),
+                                DwarfAttrib(DW_AT.decl_line, DW_FORM.data1, 2),
+                                DwarfAttrib(DW_AT.decl_column, DW_FORM.data1, 6),
+                                DwarfAttrib(
+                                    DW_AT.data_member_location, DW_FORM.data1, 0
+                                ),
+                            ),
+                        ),
+                        DwarfDie(
+                            DW_TAG.member,
+                            (
+                                DwarfAttrib(DW_AT.name, DW_FORM.string, "y"),
+                                DwarfAttrib(DW_AT.type, DW_FORM.ref4, "int_die"),
+                                DwarfAttrib(
+                                    DW_AT.data_member_location, DW_FORM.data1, 4
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                *labeled_int_die,
+            )
+        )
+        type = prog.type("TEST").type
+        self.assertEqual(type.source_location(), ("/usr/src/foo.c", 1, 8))
+        self.assertEqual(
+            str(type.source_location()), "struct point at /usr/src/foo.c:1:8"
+        )
+        self.assertEqual(type.source_location(0), ("/usr/src/foo.c", 2, 6))
+        self.assertEqual(type.source_location("x"), ("/usr/src/foo.c", 2, 6))
+        self.assertEqual(str(type.source_location("x")), "x at /usr/src/foo.c:2:6")
+        self.assertIsNone(type.source_location("y"))
+        self.assertIsNone(type.members[0].type.source_location())
+        self.assertIsNone(prog.pointer_type(type).source_location())
+        self.assertIsNone(prog.struct_type("point", 8, ()).source_location())
+        self.assertRaises(IndexError, type.source_location, 2)
+        self.assertRaises(IndexError, type.source_location, -1)
+        self.assertRaisesRegex(
+            LookupError, "has no member 'z'", type.source_location, "z"
+        )
+        self.assertRaises(TypeError, type.members[0].type.source_location, 0)
+
+    def test_variant_source_location(self):
+        def variant(name, discr_value, line):
+            return DwarfDie(
+                DW_TAG.variant,
+                (DwarfAttrib(DW_AT.discr_value, DW_FORM.data1, discr_value),),
+                (
+                    DwarfDie(
+                        DW_TAG.member,
+                        (
+                            DwarfAttrib(DW_AT.name, DW_FORM.string, name),
+                            DwarfAttrib(DW_AT.type, DW_FORM.ref4, "int_die"),
+                            DwarfAttrib(DW_AT.decl_file, DW_FORM.udata, "foo.rs"),
+                            DwarfAttrib(DW_AT.decl_line, DW_FORM.data1, line),
+                            DwarfAttrib(DW_AT.data_member_location, DW_FORM.data1, 0),
+                        ),
+                    ),
+                ),
+            )
+
+        variants = (variant("Unresumed", 0, 10), variant("Suspend0", 3, 12))
+        for discr_type in ("unsigned_int_die", None):
+            with self.subTest(discr_type=discr_type):
+                prog = dwarf_program(
+                    wrap_test_type_dies(
+                        variant_part_test_die(variants, discr_type=discr_type),
+                        *labeled_unsigned_int_die,
+                        *labeled_int_die,
+                    ),
+                    lang=DW_LANG.Rust,
+                )
+                type = prog.type("TEST").type
+                self.assertEqual(type.language, Language.RUST)
+                first = 0 if discr_type is None else 1
+                if discr_type is not None:
+                    self.assertIsNone(type.source_location(0))
+                self.assertEqual(
+                    type.source_location(first), ("/usr/src/foo.rs", 10, 0)
+                )
+                self.assertEqual(
+                    type.source_location(first + 1), ("/usr/src/foo.rs", 12, 0)
+                )
+                self.assertEqual(
+                    type.source_location("Suspend0"), ("/usr/src/foo.rs", 12, 0)
+                )
+
+    def test_fully_qualified_name(self):
+        dies = (
+            DwarfDie(
+                DW_TAG.typedef,
+                (
+                    DwarfAttrib(DW_AT.name, DW_FORM.string, "TEST"),
+                    DwarfAttrib(DW_AT.type, DW_FORM.ref4, "inner_die"),
+                ),
+            ),
+            DwarfDie(
+                DW_TAG.typedef,
+                (
+                    DwarfAttrib(DW_AT.name, DW_FORM.string, "ANONYMOUS"),
+                    DwarfAttrib(DW_AT.type, DW_FORM.ref4, "anonymous_die"),
+                ),
+            ),
+            DwarfDie(
+                DW_TAG.namespace,
+                (DwarfAttrib(DW_AT.name, DW_FORM.string, "a"),),
+                (
+                    DwarfDie(
+                        DW_TAG.namespace,
+                        (),
+                        (
+                            DwarfDie(
+                                DW_TAG.structure_type,
+                                (
+                                    DwarfAttrib(DW_AT.name, DW_FORM.string, "outer"),
+                                    DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 0),
+                                ),
+                                (
+                                    DwarfLabel("inner_die"),
+                                    DwarfDie(
+                                        DW_TAG.structure_type,
+                                        (
+                                            DwarfAttrib(
+                                                DW_AT.name, DW_FORM.string, "inner"
+                                            ),
+                                            DwarfAttrib(
+                                                DW_AT.byte_size, DW_FORM.data1, 0
+                                            ),
+                                        ),
+                                    ),
+                                    DwarfLabel("anonymous_die"),
+                                    DwarfDie(
+                                        DW_TAG.structure_type,
+                                        (
+                                            DwarfAttrib(
+                                                DW_AT.byte_size, DW_FORM.data1, 0
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        for lang, name in (
+            (DW_LANG.C_plus_plus, "a::(anonymous namespace)::outer::inner"),
+            (DW_LANG.C, "inner"),
+        ):
+            with self.subTest(lang=lang):
+                prog = dwarf_program(dies, lang=lang)
+                self.assertEqual(prog.type("TEST").type.fully_qualified_name(), name)
+                self.assertIsNone(prog.type("ANONYMOUS").type.fully_qualified_name())
+        prog = dwarf_program(dies, lang=DW_LANG.C_plus_plus)
+        self.assertEqual(
+            prog.struct_type(
+                "foo", 0, (), language=Language.CPP
+            ).fully_qualified_name(),
+            "foo",
+        )
+        self.assertRaises(TypeError, prog.int_type("int", 4, True).fully_qualified_name)
+
+    def test_rust_fully_qualified_name(self):
+        def typedef_die(name, label):
+            return DwarfDie(
+                DW_TAG.typedef,
+                (
+                    DwarfAttrib(DW_AT.name, DW_FORM.string, name),
+                    DwarfAttrib(DW_AT.type, DW_FORM.ref4, label),
+                ),
+            )
+
+        def namespace_die(name, *children):
+            return DwarfDie(
+                DW_TAG.namespace,
+                (DwarfAttrib(DW_AT.name, DW_FORM.string, name),),
+                children,
+            )
+
+        def struct_die(name, *children):
+            return DwarfDie(
+                DW_TAG.structure_type,
+                (
+                    DwarfAttrib(DW_AT.name, DW_FORM.string, name),
+                    DwarfAttrib(DW_AT.byte_size, DW_FORM.data1, 0),
+                ),
+                children,
+            )
+
+        prog = dwarf_program(
+            (
+                typedef_die("OPTION", "option_die"),
+                typedef_die("ENV", "env_die"),
+                typedef_die("STATE", "state_die"),
+                namespace_die(
+                    "core",
+                    namespace_die(
+                        "option", DwarfLabel("option_die"), struct_die("Option<u32>")
+                    ),
+                ),
+                namespace_die(
+                    "atest",
+                    namespace_die(
+                        "leaf",
+                        DwarfLabel("env_die"),
+                        struct_die(
+                            "{async_fn_env#0}",
+                            DwarfLabel("state_die"),
+                            struct_die("Suspend0"),
+                        ),
+                    ),
+                ),
+            ),
+            lang=DW_LANG.Rust,
+        )
+        for name, fully_qualified_name in (
+            ("OPTION", "core::option::Option<u32>"),
+            ("ENV", "atest::leaf::{async_fn_env#0}"),
+            ("STATE", "atest::leaf::{async_fn_env#0}::Suspend0"),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    prog.type(name).type.fully_qualified_name(), fully_qualified_name
+                )
 
     def test_many_skipped_attribs(self):
         prog = dwarf_program(
@@ -7819,10 +8229,56 @@ class TestProgram(TestCase):
         self.assertEqual(
             dwarf_program(dies, lang=DW_LANG.C_plus_plus_14).language, Language.CPP
         )
+        self.assertEqual(dwarf_program(dies, lang=DW_LANG.Rust).language, Language.RUST)
 
         self.assertEqual(
             dwarf_program(dies, lang=DW_LANG.C_plus_plus).object("main").type_.language,
             Language.CPP,
+        )
+
+    def test_language_main_subprogram(self):
+        def dies(main_subprogram):
+            return (
+                DwarfDie(
+                    DW_TAG.namespace,
+                    (DwarfAttrib(DW_AT.name, DW_FORM.string, "core"),),
+                    (
+                        DwarfDie(
+                            DW_TAG.subprogram,
+                            (DwarfAttrib(DW_AT.name, DW_FORM.string, "main"),),
+                        ),
+                    ),
+                ),
+                DwarfDie(
+                    DW_TAG.namespace,
+                    (DwarfAttrib(DW_AT.name, DW_FORM.string, "rtest"),),
+                    (
+                        DwarfDie(
+                            DW_TAG.subprogram,
+                            (
+                                DwarfAttrib(DW_AT.name, DW_FORM.string, "main"),
+                                *(
+                                    (
+                                        DwarfAttrib(
+                                            DW_AT.main_subprogram,
+                                            DW_FORM.flag_present,
+                                            True,
+                                        ),
+                                    )
+                                    if main_subprogram
+                                    else ()
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+
+        self.assertEqual(
+            dwarf_program(dies(True), lang=DW_LANG.Rust).language, Language.RUST
+        )
+        self.assertEqual(
+            dwarf_program(dies(False), lang=DW_LANG.Rust).language, DEFAULT_LANGUAGE
         )
 
     def test_reference_counting(self):

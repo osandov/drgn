@@ -14,6 +14,7 @@
 #include "lazy_object.h"
 #include "program.h"
 #include "platform.h"
+#include "string_builder.h"
 #include "type.h"
 #include "util.h"
 
@@ -302,8 +303,8 @@ static bool drgn_type_dedupe_eq(struct drgn_type * const *entry_a,
 	    drgn_type_is_complete(a) != drgn_type_is_complete(b) ||
 	    drgn_type_language(a) != drgn_type_language(b))
 		return false;
-	if (drgn_type_has_name(a) &&
-	    strcmp(drgn_type_name(a), drgn_type_name(b)) != 0)
+	if (drgn_type_has_name(a) != drgn_type_has_name(b) ||
+	    (drgn_type_has_name(a) && strcmp(drgn_type_name(a), drgn_type_name(b)) != 0))
 		return false;
 	if (drgn_type_has_size(a) && drgn_type_size(a) != drgn_type_size(b))
 		return false;
@@ -330,6 +331,8 @@ static bool drgn_type_dedupe_eq(struct drgn_type * const *entry_a,
 // hash and comparison functions ignore attributes exclusive to those types.
 DEFINE_HASH_SET_FUNCTIONS(drgn_dedupe_type_set, drgn_type_dedupe_hash_pair,
 			  drgn_type_dedupe_eq);
+
+DEFINE_HASH_SET_FUNCTIONS(drgn_type_name_set, nstring_hash_pair, nstring_eq);
 
 DEFINE_VECTOR_FUNCTIONS(drgn_typep_vector);
 
@@ -829,7 +832,7 @@ struct drgn_error *
 drgn_pointer_type_create(struct drgn_program *prog,
 			 struct drgn_qualified_type referenced_type,
 			 uint64_t size, enum drgn_byte_order byte_order,
-			 const struct drgn_language *lang,
+			 const char *name, const struct drgn_language *lang,
 			 struct drgn_type **ret)
 {
 	struct drgn_error *err;
@@ -843,6 +846,7 @@ drgn_pointer_type_create(struct drgn_program *prog,
 		._kind = DRGN_TYPE_POINTER,
 		._primitive = DRGN_NOT_PRIMITIVE_TYPE,
 		._flags = DRGN_TYPE_FLAG_IS_COMPLETE,
+		._name = name,
 		._size = size,
 		._type = referenced_type.type,
 		._qualifiers = referenced_type.qualifiers,
@@ -1023,6 +1027,7 @@ drgn_type_with_byte_order_impl(struct drgn_type **type,
 					       drgn_type_type(*type),
 					       drgn_type_size(*type),
 					       byte_order,
+					       drgn_type_has_name(*type) ? drgn_type_name(*type) : NULL,
 					       drgn_type_language(*type), type);
 		if (!err)
 			*underlying_type = *type;
@@ -1401,6 +1406,7 @@ void drgn_program_init_types(struct drgn_program *prog)
 		type->_language = drgn_languages[i];
 	}
 	drgn_dedupe_type_set_init(&prog->dedupe_types);
+	drgn_type_name_set_init(&prog->type_names);
 	drgn_typep_vector_init(&prog->created_types);
 	drgn_member_map_init(&prog->members);
 	drgn_type_set_init(&prog->members_cached);
@@ -1450,11 +1456,39 @@ void drgn_program_deinit_types(struct drgn_program *prog)
 		free(*it.entry);
 	drgn_dedupe_type_set_deinit(&prog->dedupe_types);
 
+	hash_table_for_each(drgn_type_name_set, it, &prog->type_names)
+		free((char *)it.entry->str);
+	drgn_type_name_set_deinit(&prog->type_names);
+
 	drgn_handler_list_deinit(struct drgn_type_finder, finder,
 				 &prog->type_finders,
 		if (finder->ops.destroy)
 			finder->ops.destroy(finder->arg);
 	);
+}
+
+struct drgn_error *drgn_program_intern_type_name(struct drgn_program *prog,
+						 const char *name,
+						 size_t name_len,
+						 const char **ret)
+{
+	struct nstring key = { name, name_len };
+	struct hash_pair hp = drgn_type_name_set_hash(&key);
+	struct drgn_type_name_set_iterator it =
+		drgn_type_name_set_search_hashed(&prog->type_names, &key, hp);
+	if (it.entry) {
+		*ret = it.entry->str;
+		return NULL;
+	}
+	_cleanup_free_ char *copy = strndup(name, name_len);
+	if (!copy)
+		return &drgn_enomem;
+	key.str = copy;
+	if (drgn_type_name_set_insert_searched(&prog->type_names, &key, hp,
+					       NULL) < 0)
+		return &drgn_enomem;
+	*ret = no_cleanup_ptr(copy);
+	return NULL;
 }
 
 struct drgn_error *drgn_program_find_type_impl(struct drgn_program *prog,
@@ -1846,6 +1880,45 @@ drgn_type_has_member_len(struct drgn_type *type, const char *member_name,
 	if (err)
 		return err;
 	*ret = member != NULL;
+	return NULL;
+}
+
+LIBDRGN_PUBLIC struct drgn_error *drgn_type_source_location(struct drgn_type *type, int64_t member_index,
+							    const char **filename_ret, int *line_ret, int *column_ret)
+{
+	if (member_index >= 0) {
+		if (!drgn_type_has_members(type))
+			return drgn_type_error("'%s' is not a structure, union, or class", type);
+		if (member_index >= drgn_type_num_members(type))
+			return drgn_error_create(DRGN_ERROR_OUT_OF_BOUNDS, "member index out of range");
+	}
+	*filename_ret = NULL;
+	*line_ret = *column_ret = 0;
+	if (!drgn_type_has_die_addr(type))
+		return NULL;
+	return drgn_dwarf_type_source_location(type, member_index, filename_ret, line_ret, column_ret);
+}
+
+LIBDRGN_PUBLIC struct drgn_error *drgn_type_fully_qualified_name(struct drgn_type *type, char **ret)
+{
+	struct drgn_error *err;
+
+	if (!drgn_type_has_tag(type))
+		return drgn_type_error("'%s' is not a structure, union, class, or enumerated type", type);
+	const char *tag = drgn_type_tag(type);
+	if (!tag) {
+		*ret = NULL;
+		return NULL;
+	}
+	STRING_BUILDER(sb);
+	if (drgn_type_language(type)->has_namespaces) {
+		err = drgn_dwarf_type_append_scopes(type, &sb);
+		if (err)
+			return err;
+	}
+	if (!string_builder_append(&sb, tag) || !string_builder_null_terminate(&sb))
+		return &drgn_enomem;
+	*ret = string_builder_steal(&sb);
 	return NULL;
 }
 

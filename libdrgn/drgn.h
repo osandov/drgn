@@ -306,6 +306,8 @@ struct drgn_language; // IWYU pragma: export
 extern const struct drgn_language drgn_language_c;
 /** C++ */
 extern const struct drgn_language drgn_language_cpp;
+/** Rust */
+extern const struct drgn_language drgn_language_rust;
 
 /** Get the name of a @ref drgn_language. */
 const char *drgn_language_name(const struct drgn_language *lang);
@@ -3620,11 +3622,12 @@ static inline bool drgn_type_kind_has_name(enum drgn_type_kind kind)
 		kind == DRGN_TYPE_FLOAT ||
 		kind == DRGN_TYPE_TYPEDEF);
 }
-/** Get whether a type has a name. @sa drgn_type_kind_has_name() */
-static inline bool drgn_type_has_name(struct drgn_type *type)
-{
-	return drgn_type_kind_has_name(drgn_type_kind(type));
-}
+/**
+ * Get whether a type has a name. This is true for kinds of types that have a
+ * name and for pointer types with a name. @sa drgn_type_kind_has_name()
+ */
+DRGN_ACCESSOR_LINKAGE
+bool drgn_type_has_name(struct drgn_type *type);
 /**
  * Get the name of a type. @ref drgn_type_has_name() must be true for this type.
  */
@@ -4106,6 +4109,39 @@ static inline struct drgn_error *drgn_type_has_member(struct drgn_type *type,
 	return drgn_type_has_member_len(type, member_name, strlen(member_name),
 					ret);
 }
+
+/**
+ * Get the source code location where a type or one of its members is declared.
+ *
+ * This is only available for structure, union, class, enumerated, and function
+ * types parsed from debugging information.
+ *
+ * @param[in] type Type.
+ * @param[in] member_index Index of a member in @ref drgn_type_members(), or
+ * negative to get the location of the type itself.
+ * @param[out] filename_ret Returned filename, or @c NULL if the location is not
+ * known. It is valid until the program is destroyed; it should not be freed.
+ * @param[out] line_ret Returned line number. Returned as 0 if unknown.
+ * @param[out] column_ret Returned column number. Returned as 0 if unknown.
+ * @return @c NULL on success, non-@c NULL on error.
+ */
+struct drgn_error *drgn_type_source_location(struct drgn_type *type, int64_t member_index, const char **filename_ret,
+					     int *line_ret, int *column_ret);
+
+/**
+ * Get the fully qualified name of a structure, union, class, or enumerated
+ * type.
+ *
+ * This is the tag of the type prefixed with the names of the namespaces and
+ * types that contain it, separated by "::". For languages without namespaces
+ * and for types that weren't parsed from debugging information, it is the tag.
+ *
+ * @param[in] type Structure, union, class, or enumerated type.
+ * @param[out] ret Returned name, or @c NULL if the type is anonymous. On
+ * success, it must be freed with @c free().
+ * @return @c NULL on success, non-@c NULL on error.
+ */
+struct drgn_error *drgn_type_fully_qualified_name(struct drgn_type *type, char **ret);
 
 /**
  * Get the element type and size of an array or pointer @ref drgn_type.

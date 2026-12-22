@@ -1482,6 +1482,7 @@ class Program:
         size: Optional[int] = None,
         byteorder: Optional[str] = None,
         *,
+        name: Optional[str] = None,
         qualifiers: Qualifiers = Qualifiers.NONE,
         language: Optional[Language] = None,
     ) -> Type:
@@ -1493,6 +1494,8 @@ class Program:
             default pointer size.
         :param byteorder: :attr:`Type.byteorder`, or ``None`` to use the
             program's default byte order.
+        :param name: :attr:`Type.name`, or ``None`` if the pointer type
+            doesn't have a name.
         :param qualifiers: :attr:`Type.qualifiers`
         :param lang: :attr:`Type.language`
         """
@@ -2414,6 +2417,24 @@ class Language:
 
     CPP: ClassVar[Language]
     """The C++ programming language."""
+
+    RUST: ClassVar[Language]
+    """
+    The Rust programming language.
+
+    Operators and literals follow C's rules, which differ from Rust's:
+
+    * ``u8``, ``i8``, ``u16``, ``i16``, and ``bool`` are promoted to ``int``
+      first, so ``~`` on a ``u8`` returns a negative ``int``, and ``u8``
+      arithmetic doesn't wrap at 256.
+    * Operands of different types are converted to a common type instead of
+      being rejected; for example, comparing an ``i32`` with a ``u32`` converts
+      both to ``unsigned int``, so -1 is not less than 0.
+    * Overflow wraps instead of panicking, and shifting by the width of the
+      type or more returns 0.
+    * Results can have C type names like ``int`` and ``unsigned int``, and
+      integer literals are ``int``.
+    """
 
 class Object:
     """
@@ -3622,7 +3643,8 @@ class Type:
     name: Final[str]
     """
     Name of this type. This is present for integer, boolean, floating-point,
-    and typedef types.
+    and typedef types, and for pointer types with a name (e.g., Rust pointer
+    types such as ``&T`` or ``*mut T``).
     """
 
     tag: Final[Optional[str]]
@@ -3815,6 +3837,52 @@ class Type:
         :raises TypeError: if this type is not a structure, union, or class
             type
         """
+
+    def source_location(
+        self, member: Union[int, str, None] = None
+    ) -> Optional[SourceLocation]:
+        """
+        Get the source code location where this type or one of its members is
+        declared.
+
+        The location of a type is only available for structure, union, class,
+        enumerated, and function types parsed from debugging information.
+
+        :param member: If ``None``, get the location of this type. Otherwise,
+            get the location of a member of this type, given as the index of
+            the member in :attr:`members` or as the name of a member of this
+            type (not of its unnamed members).
+        :return: Location, or ``None`` if it is not known. Its
+            :meth:`SourceLocation.name()` is :meth:`type_name()` for this type
+            or the name of the member.
+        :raises TypeError: if *member* is not ``None`` and this type is not a
+            structure, union, or class type
+        :raises IndexError: if *member* is an index out of range
+        :raises LookupError: if this type has no member named *member*
+        """
+        ...
+
+    def fully_qualified_name(self) -> Optional[str]:
+        """
+        Get the fully qualified name of this structure, union, class, or
+        enumerated type.
+
+        This is :attr:`tag` prefixed with the names of the namespaces and types
+        that contain this type, separated by ``::``. For languages without
+        namespaces and for types that weren't parsed from debugging
+        information, it is :attr:`tag`.
+
+        >>> type = prog.type("core::option::Option<u32>")
+        >>> type.tag
+        'Option<u32>'
+        >>> type.fully_qualified_name()
+        'core::option::Option<u32>'
+
+        :return: Name, or ``None`` if this type is anonymous.
+        :raises TypeError: if this type is not a structure, union, class, or
+            enumerated type
+        """
+        ...
 
     def _repr_pretty_(self, p: Any, cycle: bool) -> None: ...
 
