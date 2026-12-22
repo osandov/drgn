@@ -2030,6 +2030,24 @@ class Module:
         """
         ...
 
+    def add_btf(
+        self,
+        kind: str,
+        data: bytes,
+    ) -> None:
+        """
+        Load BPF Type Format (BTF) for type finding (experimental)
+
+        .. warning::
+
+           This API is currently experimental, and may change in subsequent
+           releases. BTF support is actively being developed.
+
+        :param kind: The kind of BTF data. The only valid kind so far is "main".
+        :param data: A buffer containing BTF data.
+        """
+        ...
+
     def try_file(
         self,
         path: Path,
@@ -4258,6 +4276,7 @@ _elfutils_version: str
 _have_debuginfod: bool
 _enable_dlopen_debuginfod: bool
 _with_json_c: bool
+_with_libbpf: bool
 _with_libkdumpfile: bool
 _with_lzma: bool
 _with_pcre2: bool
