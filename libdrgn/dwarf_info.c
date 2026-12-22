@@ -6938,7 +6938,7 @@ struct drgn_error *drgn_debug_info_find_type(uint64_t kinds, const char *name,
 	struct drgn_error *err;
 	struct drgn_debug_info *dbinfo = arg;
 
-	enum drgn_dwarf_index_tag tags[6];
+	enum drgn_dwarf_index_tag tags[7];
 	size_t num_tags = 0;
 	if (kinds & ((1 << DRGN_TYPE_INT)
 		     | (1 << DRGN_TYPE_BOOL)
@@ -6954,32 +6954,68 @@ struct drgn_error *drgn_debug_info_find_type(uint64_t kinds, const char *name,
 		tags[num_tags++] = DRGN_DWARF_INDEX_enumeration_type;
 	if (kinds & (1 << DRGN_TYPE_TYPEDEF))
 		tags[num_tags++] = DRGN_DWARF_INDEX_typedef;
+	if (kinds & (1 << DRGN_TYPE_POINTER))
+		tags[num_tags++] = DRGN_DWARF_INDEX_pointer_type;
 
+	const char *name_back = name;
+	size_t name_len_back = name_len;
+	if (name_len >= 2 && (name[0] == ':' && name[1] == ':')) {
+		name_back += 2;
+		name_len_back -= 2;
+	}
+
+	const enum drgn_dwarf_index_tag tag = DRGN_DWARF_INDEX_pointer_type;
 	struct drgn_namespace_dwarf_index *namespace;
+	struct drgn_dwarf_index_iterator it;
 	err = find_enclosing_namespace(&dbinfo->dwarf.global,
 				       &name, &name_len, &namespace);
-	if (err)
-		return err;
-	struct drgn_dwarf_index_iterator it;
-	err = drgn_dwarf_index_iterator_init(&it, namespace, name, name_len,
-					     tags, num_tags);
-	if (err)
-		return err;
 	Dwarf_Die die;
 	struct drgn_elf_file *file;
-	while (drgn_dwarf_index_iterator_next(&it, &die, &file)) {
-		if (die_matches_filename(&die, filename)) {
-			err = drgn_type_from_dwarf(dbinfo, file, &die, ret);
-			if (err)
-				return err;
-			/*
-			 * For base_type, we need to check that the type we
-			 * found was the right kind.
-			 */
-			if (kinds & (UINT64_C(1) << drgn_type_kind(ret->type)))
-				return NULL;
+
+	// Namespace walk through succeeded
+	if (!err) {
+		struct drgn_error *init_err = NULL;
+		init_err = drgn_dwarf_index_iterator_init(&it, namespace, name, name_len,
+						  tags, num_tags);
+
+		// Catch initialization errors
+		if (init_err)
+			return init_err;
+		while (drgn_dwarf_index_iterator_next(&it, &die, &file)) {
+			if (die_matches_filename(&die, filename)) {
+				err = drgn_type_from_dwarf(dbinfo, file, &die, ret);
+				if (err)
+					return err;
+				/*
+				 * For base_type, we need to check that the type we
+				 * found was the right kind.
+				 */
+				if (kinds & (UINT64_C(1) << drgn_type_kind(ret->type)))
+					return NULL;
+			}
+		}
+	} else if (err != &drgn_not_found)
+		return err;
+
+	// If no matching type is found, I'm looking for pointer types
+	if (kinds & (1 << DRGN_TYPE_POINTER)) {
+		err = drgn_dwarf_index_iterator_init(&it, &dbinfo->dwarf.global,
+					     name_back, name_len_back, &tag, 1);
+		// Catch initialization errors
+		if (err)
+			return err;
+		// Retry the search for the pointer types
+		while (drgn_dwarf_index_iterator_next(&it, &die, &file)) {
+			if (die_matches_filename(&die, filename)) {
+				err = drgn_type_from_dwarf(dbinfo, file, &die, ret);
+				if (err)
+					return err;
+				if (kinds & (UINT64_C(1) << drgn_type_kind(ret->type)))
+					return NULL;
+			}
 		}
 	}
+
 	return &drgn_not_found;
 }
 
