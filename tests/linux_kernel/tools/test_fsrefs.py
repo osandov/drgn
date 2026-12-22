@@ -371,7 +371,7 @@ class TestFsRefs(LinuxKernelTestCase):
     def test_loop_device(self):
         self.require_module("loop")
         path = self._tmp / "file"
-        with open(path, "wb") as f:
+        with open(path, "wb+") as f:
             os.ftruncate(f.fileno(), 1024 * 1024)
             with losetup(f.fileno()) as loop_file:
                 f.close()
